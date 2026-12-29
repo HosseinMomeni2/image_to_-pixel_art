@@ -82,25 +82,23 @@ pixel_art_colors = [
     ("Peach",       (255, 204, 170)),  # #FFCCAA
 ]
 
-def filter(img, window):
-    w = np.asarray(window, dtype=np.float32)
-    kh, kw = w.shape
-    H, W, C = img.shape
-    out = img.astype(np.float32).copy()
+def kmeans_palette(img, k, iters=20, seed=0):
+    pixels = img.reshape(-1, 3).astype(np.float32)
+    rng = np.random.default_rng(seed)
+    centers = pixels[rng.choice(len(pixels), k, replace=False)].copy()
 
-    # shape: (H-kh+1, W-kw+1, C, kh, kw)
-    windows = sliding_window_view(img.astype(np.float32), (kh, kw), axis=(0, 1))
-    # contract over the kernel axes (last two), broadcasting w over channels
-    filtered = np.einsum('xycij,ij->xyc', windows, w)
+    for _ in range(iters):
+        d = ((pixels[:, None, :] - centers[None, :, :]) ** 2).sum(-1)
+        labels = d.argmin(1)
+        new_centers = np.array([
+            pixels[labels == j].mean(0) if np.any(labels == j) else centers[j]
+            for j in range(k)
+        ])
+        if np.allclose(new_centers, centers, atol=1e-3):
+            break
+        centers = new_centers
 
-    out[:H-kh+1, :W-kw+1] = filtered
-    return out
-
-
-def blur(img, size):
-    k = float(size * size)
-    b = np.full((size, size), 1.0 / k, dtype=np.float32)
-    return filter(img, b)
+    return centers.round().astype(np.uint8)
 
 def vector_distance(a, b):
     return sum((int(x) - int(y)) ** 2 for x, y in zip(a, b))
@@ -112,12 +110,7 @@ def downsample(img, k):
     small = pil.resize(new_size, Image.BOX)
     return np.asarray(small)
 
-def process_image(filepath, pixel_len=None, colors: int = 24, downsample_rate=10):
-    if colors == 0:
-        main_colors = pixel_art_colors
-    else:
-        main_colors = colors_48[0 : colors]
-
+def process_image(filepath, pixel_len=None, colors: int = 10, downsample_rate=10):
     img = mpimg.imread(filepath)
     if img.dtype != np.uint8:
         img = (img * 255).astype(np.uint8)
@@ -127,14 +120,18 @@ def process_image(filepath, pixel_len=None, colors: int = 24, downsample_rate=10
     img = downsample(img, downsample_rate)
     otp = img.copy()
 
+    main_colors = colors
+    if type(colors) is type(int(0)):
+        main_colors = kmeans_palette(img, colors)
+
     height, width = img.shape[:2]
     for x in range(0, height):
         for y in range(0, width):
             r, g, b = img[x, y]
             pixel = (r, g, b)
 
-            dists = [vector_distance(c[1], pixel) for c in main_colors]
-            chosen = main_colors[dists.index(min(dists))][1]
+            dists = [vector_distance(c, pixel) for c in main_colors]
+            chosen = main_colors[dists.index(min(dists))]
 
             otp[x:x+pixel_len, y:y+pixel_len] = chosen
 
@@ -145,5 +142,5 @@ def process_image(filepath, pixel_len=None, colors: int = 24, downsample_rate=10
 
 
 if __name__ == "__main__":
-    process_image("me.jpg", pixel_len=3, colors=48, downsample_rate=30)
+    process_image("example.jpg", pixel_len=3, colors=7, downsample_rate=2)
     # process_image("example.jpg", pixel_len=2, colors=48)
