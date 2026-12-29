@@ -1,3 +1,4 @@
+from PIL import Image
 import matplotlib.image as mpimg
 import matplotlib.pyplot as plt
 import numpy as np
@@ -104,7 +105,14 @@ def blur(img, size):
 def vector_distance(a, b):
     return sum((int(x) - int(y)) ** 2 for x, y in zip(a, b))
 
-def process_image(filepath, pixel_len=None, colors: int = 24):
+def downsample(img, k):
+    h, w = img.shape[:2]
+    new_size = (max(1, w // k), max(1, h // k))
+    pil = Image.fromarray(img)
+    small = pil.resize(new_size, Image.BOX)
+    return np.asarray(small)
+
+def process_image(filepath, pixel_len=None, colors: int = 24, downsample_rate=10):
     if colors == 0:
         main_colors = pixel_art_colors
     else:
@@ -116,16 +124,13 @@ def process_image(filepath, pixel_len=None, colors: int = 24):
     if img.ndim == 3 and img.shape[2] == 4:
         img = img[..., :3]
     img = img.copy()
+    img = downsample(img, downsample_rate)
     otp = img.copy()
 
     height, width = img.shape[:2]
-    if pixel_len is None:
-        pixel_len = max(1, min(height, width) // 128)
-
-    for x in range(0, height, pixel_len):
-        for y in range(0, width, pixel_len):
-            block = img[x:x+pixel_len, y:y+pixel_len, :3]
-            r, g, b = block.reshape(-1, 3).mean(axis=0).astype(int)
+    for x in range(0, height):
+        for y in range(0, width):
+            r, g, b = img[x, y]
             pixel = (r, g, b)
 
             dists = [vector_distance(c[1], pixel) for c in main_colors]
@@ -140,5 +145,5 @@ def process_image(filepath, pixel_len=None, colors: int = 24):
 
 
 if __name__ == "__main__":
-    process_image("example.jpg", pixel_len=3, colors=48)
-    process_image("example.jpg", pixel_len=2, colors=48)
+    process_image("me.jpg", pixel_len=3, colors=48, downsample_rate=30)
+    # process_image("example.jpg", pixel_len=2, colors=48)
