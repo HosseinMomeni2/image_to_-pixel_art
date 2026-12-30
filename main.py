@@ -100,8 +100,18 @@ def kmeans_palette(img, k, iters=20, seed=0):
 
     return centers.round().astype(np.uint8)
 
-def vector_distance(a, b):
-    return sum((int(x) - int(y)) ** 2 for x, y in zip(a, b))
+def dist_rgb(c1, c2):
+    r1, g1, b1 = c1
+    r2, g2, b2 = c2
+    r1 = int(r1)
+    g1 = int(g1)
+    b1 = int(b1)
+    r2 = int(r2)
+    g2 = int(g2)
+    b2 = int(b2)
+    rmean = (r1 + r2) / 2
+    dr, dg, db = r1 - r2, g1 - g2, b1 - b2
+    return (2 + rmean/256)*dr*dr + 4*dg*dg + (2 + (255-rmean)/256)*db*db
 
 def downsample(img, k):
     h, w = img.shape[:2]
@@ -130,10 +140,10 @@ def process_image(filepath, pixel_len=None, colors: int = 10, downsample_rate=10
             r, g, b = img[x, y]
             pixel = (r, g, b)
 
-            dists = [vector_distance(c, pixel) for c in main_colors]
+            dists = [dist_rgb(c, pixel) for c in main_colors]
             chosen = main_colors[dists.index(min(dists))]
 
-            otp[x:x+pixel_len, y:y+pixel_len] = chosen
+            otp[x, y] = chosen
 
     plt.imshow(otp)
     plt.axis("off")
@@ -142,5 +152,7 @@ def process_image(filepath, pixel_len=None, colors: int = 10, downsample_rate=10
 
 
 if __name__ == "__main__":
-    process_image("example.jpg", pixel_len=3, colors=7, downsample_rate=2)
+    process_image("example.jpg", colors=7, downsample_rate=2)
+    process_image("apple.jpg", colors=10, downsample_rate=120)
+    process_image("me.jpg", colors=20, downsample_rate=50)
     # process_image("example.jpg", pixel_len=2, colors=48)
